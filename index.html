@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>岐黄古籍 · 中医药古籍全文</title>
+<meta name="description" content="岐黄古籍统一入口：多仓聚合的中医药古籍全文阅读与检索，一个网址看全部。">
+<style>
+:root{--bg:#f7f3ea;--paper:#fffdf7;--ink:#2b2620;--mut:#7a6f5f;--line:#e3d9c6;--acc:#8a6d3b}
+*{box-sizing:border-box}body{font-family:"Noto Serif SC","Songti SC",serif;margin:0;background:var(--bg);color:var(--ink)}
+main{max-width:920px;margin:0 auto;padding:36px 18px 64px}
+h1{font-size:34px;margin:0 0 6px;letter-spacing:6px}
+.sub{color:var(--mut);margin:0 0 20px}
+.bar{display:flex;gap:8px}.bar input{flex:1;padding:12px 14px;font-size:16px;border:1px solid #d8cbb2;border-radius:8px;background:var(--paper);font:inherit}
+.bar button{padding:0 18px;border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:8px;cursor:pointer;font:inherit}
+.cats{margin:16px 0;display:flex;flex-wrap:wrap;gap:8px}
+.cats button{border:1px solid #d8cbb2;background:var(--paper);border-radius:999px;padding:6px 14px;cursor:pointer;font:inherit}
+.cats button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.book{display:block;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:13px 18px;margin-bottom:9px;text-decoration:none;color:inherit}
+.book:hover{border-color:#b39b6d}.meta{color:var(--mut);font-size:13px;margin-top:4px}
+#reader{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:26px;line-height:1.95;font-size:17px}
+#reader h2{margin-top:0}#reader p{text-indent:2em;margin:.6em 0}
+.toc{columns:2;font-size:14px;line-height:1.7;margin:14px 0}.toc a{color:var(--ink);text-decoration:none}.toc a:hover{color:var(--acc)}
+.nav{display:flex;justify-content:space-between;margin:18px 0}.nav a{color:var(--acc);text-decoration:none}
+.hidden{display:none}footer{margin-top:34px;color:#9a8d78;font-size:13px}
+.hit b{color:var(--acc)}
+</style>
+</head>
+<body>
+<main>
+<div id="home">
+<h1>岐黄古籍</h1>
+<p class="sub" id="stats">中医药古籍全文 · 一个站看全部 · 加载书目中…</p>
+<div class="bar"><input id="q" type="search" placeholder="搜书名/作者，或输入两字以上做全文检索">
+<button id="ftsBtn">全文检索</button></div>
+<div class="cats" id="cats"></div>
+<div id="list"></div>
+</div>
+<div id="view" class="hidden"></div>
+<footer>统一入口 boossu.github.io · 正文与索引分仓存储，本页跨仓拉取渲染，不用点两个网站。</footer>
+</main>
+<script>
+// 分仓只做后台存储。真实数据端点（核自第1仓站点代码）：
+//   {base}data/catalog.json          {count,chars,sections,books:[{id,title,author,dynasty,year,tags,chars,sections,chunks}]}
+//   {base}data/toc/<id>.json         [[篇名,分类,块号,块内序号],...]
+//   {base}data/books/<id>/<块>.json  [{t,c,p:[段落...]},...]
+//   {base}data/fts/manifest.json     {shards,docs,offsets:[每书起始篇号],books:[书号...]}
+//   {base}data/fts/<片>.json         [[bigram,"差值,差值,...",n],...] 片号=fnv1a(bigram)%shards
+//   {base}data/search/manifest.json + titles-<k>.json  [[书号,篇序号,篇名],...] 扁平序=全局篇号
+const SHARDS=[
+ {name:'第1仓',base:'TCM-Ancient-Books/'},
+ {name:'第2仓',base:'TCM-Ancient-Books-2/'},
+];
+const ROOT=location.hostname.endsWith('github.io')?'':'https://boossu.github.io/';
+let catalog=[],activeCat='全部';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function jget(url){const r=await fetch(url);if(!r.ok)throw new Error(url+' '+r.status);return r.json();}
+async function loadCatalog(){
+ let chars=0,secs=0;
+ for(const[i,s]of SHARDS.entries()){
+  try{const c=await jget(ROOT+s.base+'data/catalog.json');
+   chars+=c.chars;secs+=c.sections;
+   for(const b of c.books)catalog.push({...b,shard:i});
+  }catch(e){console.warn(s.name,'书目未就绪',e);}
+ }
+ $('stats').textContent=`中医药古籍全文 · 共 ${catalog.length} 部 · ${(secs/10000).toFixed(1)} 万篇 · ${Math.round(chars/10000).toLocaleString()} 万字 · 一个站看全部`;
+ renderCats();renderList();
+}
+function renderCats(){
+ const cats=['全部',...new Set(catalog.flatMap(b=>b.tags||[]))];
+ $('cats').innerHTML=cats.map(c=>`<button class="${c===activeCat?'on':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+ for(const btn of $('cats').children)btn.onclick=()=>{activeCat=btn.dataset.cat;renderCats();renderList();};
+}
+function renderList(){
+ const q=$('q').value.trim();
+ const rows=catalog.filter(b=>(activeCat==='全部'||(b.tags||[]).includes(activeCat))&&(!q||(b.title+b.author+b.dynasty).includes(q)));
+ $('list').innerHTML=rows.slice(0,400).map(b=>
+  `<a class="book" href="#/book/${b.shard}-${b.id}">${esc(b.title)}<div class="meta">${esc([b.dynasty,b.author].filter(Boolean).join(' · '))} · ${b.sections} 篇 · ${Math.round(b.chars/1000)/10} 千字 · ${(b.tags||[]).join('/')}</div></a>`).join('')
+  +(rows.length>400?`<p class="sub">共 ${rows.length} 部，只显示前 400，输入书名缩小范围。</p>`:'')
+  ||'<p>暂无匹配。</p>';
+}
+$('q').addEventListener('input',renderList);
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter')fullSearch();});
+$('ftsBtn').onclick=fullSearch;
+// ---- 全文检索（与分仓 src/lib/fts.ts 同规则）----
+const isCJK=cp=>(cp>=0x3400&&cp<=0x4dbf)||(cp>=0x4e00&&cp<=0x9fff)||(cp>=0xf900&&cp<=0xfaff);
+function bigramsOf(t){const out=[],seen=new Set();let prev='';
+ for(const ch of t){const cp=ch.codePointAt(0);
+  if(prev&&isCJK(prev.codePointAt(0))&&isCJK(cp)){const g=prev+ch;if(!seen.has(g)){seen.add(g);out.push(g);}}
+  prev=ch;}return out;}
+function fnv1a(s){let h=2166136261>>>0;for(const ch of s)h=Math.imul(h^ch.codePointAt(0),16777619)>>>0;return h;}
+function decodeDeltas(s){const p=s.split(','),o=new Int32Array(p.length);let v=0;
+ for(let i=0;i<p.length;i++){v+=+p[i];o[i]=v;}return o;}
+const cache=new Map();
+function cached(key,fn){if(!cache.has(key))cache.set(key,fn());return cache.get(key);}
+async function shardSearch(si,query){
+ const base=ROOT+SHARDS[si].base;
+ const man=await cached(base+'ftsman',()=>jget(base+'data/fts/manifest.json'));
+ const gs=bigramsOf(query);if(!gs.length)return{hits:[],total:0,man};
+ const ids=[...new Set(gs.map(g=>fnv1a(g)%man.shards))];
+ const maps=await Promise.all(ids.map(k=>cached(base+'fts'+k,async()=>{
+  const rows=await jget(base+'data/fts/'+k+'.json').catch(()=>[]);
+  const m=new Map();for(const[g,d]of rows)m.set(g,decodeDeltas(d));return m;})));
+ const lists=[];
+ for(const g of gs){const l=maps[ids.indexOf(fnv1a(g)%man.shards)].get(g);if(!l)return{hits:[],total:0,man};lists.push(l);}
+ lists.sort((a,b)=>a.length-b.length);
+ let acc=lists[0];
+ for(let i=1;i<lists.length&&acc.length;i++){
+  const o=lists[i],out=new Int32Array(Math.min(acc.length,o.length));let a=0,b=0,n=0;
+  while(a<acc.length&&b<o.length){if(acc[a]===o[b]){out[n++]=acc[a];a++;b++;}else if(acc[a]<o[b])a++;else b++;}
+  acc=out.subarray(0,n);}
+ const hits=[];
+ for(let i=0;i<acc.length&&hits.length<100;i++){
+  const doc=acc[i],off=man.offsets;let lo=0,hi=off.length-1;
+  while(lo<hi){const mid=(lo+hi+1)>>1;if(off[mid]<=doc)lo=mid;else hi=mid-1;}
+  if(lo<man.books.length)hits.push({doc,book:man.books[lo],section:doc-off[lo]});}
+ return{hits,total:acc.length,man};
+}
+async function titlesOf(si){
+ const base=ROOT+SHARDS[si].base;
+ return cached(base+'titles',async()=>{
+  const m=await jget(base+'data/search/manifest.json');
+  const parts=await Promise.all(m.shards.map(s=>jget(base+'data/search/'+s.file)));
+  return parts.flat();});
+}
+async function fullSearch(){
+ const q=$('q').value.trim();if(bigramsOf(q).length<1){alert('全文检索至少输入两个汉字');return;}
+ location.hash='#/search/'+encodeURIComponent(q);
+}
+async function renderSearch(q){
+ showView(`<p class="sub">全文检索「${esc(q)}」中…</p>`);
+ let html=`<div class="nav"><a href="#/">← 全部书目</a></div><h2>全文检索：${esc(q)}</h2>`,total=0;
+ for(const si of SHARDS.keys()){
+  try{
+   const r=await shardSearch(si,q);total+=r.total;
+   if(!r.hits.length)continue;
+   const titles=await titlesOf(si).catch(()=>[]);
+   const byId=Object.fromEntries(catalog.filter(b=>b.shard===si).map(b=>[b.id,b.title]));
+   html+=r.hits.map(h=>`<a class="book hit" href="#/book/${si}-${h.book}?s=${h.section}"><b>${esc(byId[h.book]||h.book)}</b> · ${esc(titles[h.doc]?.[2]||('第'+(h.section+1)+'篇'))}<div class="meta">${SHARDS[si].name} · 第 ${h.section+1} 篇</div></a>`).join('');
+  }catch(e){console.warn(e);}
+ }
+ showView(html.replace('</h2>',`</h2><p class="sub">命中 ${total} 篇${total>200?'，显示前 200':''}</p>`)+(total?'':'<p>没有匹配。</p>'));
+}
+// ---- 站内阅读 ----
+function showView(html){$('home').classList.add('hidden');const v=$('view');v.classList.remove('hidden');v.innerHTML=html;scrollTo(0,0);}
+async function renderBook(si,id,sec){
+ const base=ROOT+SHARDS[si].base;
+ const meta=catalog.find(b=>b.shard===si&&b.id===id);
+ showView('<p class="sub">加载中…</p>');
+ const toc=await jget(base+`data/toc/${id}.json`);
+ sec=Math.max(0,Math.min(sec||0,toc.length-1));
+ const chunkNo=toc[sec][2];
+ const chunk=await jget(base+`data/books/${id}/${chunkNo}.json`);
+ const entry=chunk[toc[sec][3]]||chunk[0];
+ const tocHtml=toc.map((t,i)=>`<div><a href="#/book/${si}-${id}?s=${i}">${i===sec?'▶ ':''}${esc(t[0])}</a></div>`).join('');
+ showView(`<div class="nav"><a href="#/">← 全部书目</a><span class="meta">${SHARDS[si].name}</span></div>
+ <article id="reader"><h2>${esc(meta?.title||id)}</h2>
+ <p class="meta">${esc([meta?.dynasty,meta?.author].filter(Boolean).join(' · '))} · 共 ${toc.length} 篇</p>
+ <h3>${esc(entry.t)}</h3>${(entry.p||[]).map(p=>`<p>${esc(p)}</p>`).join('')}
+ <div class="nav">${sec>0?`<a href="#/book/${si}-${id}?s=${sec-1}">← 上一篇</a>`:'<span></span>'}
+ ${sec<toc.length-1?`<a href="#/book/${si}-${id}?s=${sec+1}">下一篇 →</a>`:'<span></span>'}</div>
+ <h3>目录</h3><div class="toc">${tocHtml}</div></article>`);
+}
+async function route(){
+ const h=location.hash||'#/';
+ let m=h.match(/^#\/book\/(\d+)-([\w-]+)(?:\?s=(\d+))?/);
+ if(m){await renderBook(+m[1],m[2],+(m[3]||0));return;}
+ m=h.match(/^#\/search\/(.+)/);
+ if(m){await renderSearch(decodeURIComponent(m[1]));return;}
+ $('view').classList.add('hidden');$('home').classList.remove('hidden');
+}
+addEventListener('hashchange',route);
+loadCatalog().then(route);
+</script>
+</body>
+</html>
