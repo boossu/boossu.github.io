@@ -68,16 +68,18 @@ async function loadCatalog(){
  renderCats();renderList();
 }
 function renderCats(){
- const cats=['全部',...new Set(catalog.flatMap(b=>b.tags||[]))];
- $('cats').innerHTML=cats.map(c=>`<button class="${c===activeCat?'on':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+ const counts=new Map();
+ for(const b of catalog)for(const t of b.tags||[])counts.set(t,(counts.get(t)||0)+1);
+ const cats=[...counts.keys()].sort((a,b)=>(a==='其他')-(b==='其他')||counts.get(b)-counts.get(a));
+ $('cats').innerHTML=[`<button class="${activeCat==='全部'?'on':''}" data-cat="全部">全部 ${catalog.length}</button>`,
+  ...cats.map(c=>`<button class="${c===activeCat?'on':''}" data-cat="${esc(c)}">${esc(c)} ${counts.get(c)}</button>`)].join('');
  for(const btn of $('cats').children)btn.onclick=()=>{activeCat=btn.dataset.cat;renderCats();renderList();};
 }
 function renderList(){
  const q=$('q').value.trim();
  const rows=catalog.filter(b=>(activeCat==='全部'||(b.tags||[]).includes(activeCat))&&(!q||(b.title+b.author+b.dynasty).includes(q)));
- $('list').innerHTML=rows.slice(0,400).map(b=>
+ $('list').innerHTML=(rows.length?`<p class="sub">共 ${rows.length} 部</p>`:'')+rows.map(b=>
   `<a class="book" href="#/book/${b.shard}-${b.id}">${esc(b.title)}<div class="meta">${esc([b.dynasty,b.author].filter(Boolean).join(' · '))} · ${b.sections} 篇 · ${Math.round(b.chars/1000)/10} 千字 · ${(b.tags||[]).join('/')}</div></a>`).join('')
-  +(rows.length>400?`<p class="sub">共 ${rows.length} 部，只显示前 400，输入书名缩小范围。</p>`:'')
   ||'<p>暂无匹配。</p>';
 }
 $('q').addEventListener('input',renderList);
