@@ -30,7 +30,7 @@ h1{font-size:34px;margin:0 0 6px;letter-spacing:6px}
 <main>
 <div id="home">
 <h1>岐黄古籍</h1>
-<p class="sub" id="stats">中医药古籍全文 · 一个站看全部 · 加载书目中…</p>
+<p class="sub" id="stats">中医药古籍与古诗词全文 · 一个站看全部 · 加载书目中…</p>
 <div class="bar"><input id="q" type="search" placeholder="搜书名/作者，或输入两字以上做全文检索">
 <button id="ftsBtn">全文检索</button></div>
 <div class="cats" id="cats"></div>
@@ -51,6 +51,9 @@ const SHARDS=[
  {name:'第1仓',base:'TCM-Ancient-Books/'},
  {name:'第2仓',base:'TCM-Ancient-Books-2/'},
  {name:'第3仓',base:'TCM-Ancient-Books-3/'},
+ {name:'第4仓·古诗词',base:'TCM-Ancient-Books-4/'},
+ {name:'第5仓·全宋诗上',base:'TCM-Ancient-Books-5/'},
+ {name:'第6仓·全宋诗下',base:'TCM-Ancient-Books-6/'},
 ];
 const ROOT=location.hostname.endsWith('github.io')?'':'https://boossu.github.io/';
 let catalog=[],activeCat='全部';
@@ -65,7 +68,7 @@ async function loadCatalog(){
    for(const b of c.books)catalog.push({...b,shard:i});
   }catch(e){console.warn(s.name,'书目未就绪',e);}
  }
- $('stats').textContent=`中医药古籍全文 · 共 ${catalog.length} 部 · ${(secs/10000).toFixed(1)} 万篇 · ${Math.round(chars/10000).toLocaleString()} 万字 · 一个站看全部`;
+ $('stats').textContent=`中医药古籍与古诗词全文 · 共 ${catalog.length} 部 · ${(secs/10000).toFixed(1)} 万篇 · ${Math.round(chars/10000).toLocaleString()} 万字 · 一个站看全部`;
  renderCats();renderList();
 }
 function renderCats(){
